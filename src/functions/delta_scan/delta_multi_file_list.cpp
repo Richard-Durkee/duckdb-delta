@@ -595,10 +595,6 @@ void ScanDataCallBack::VisitCallbackInternal(ffi::NullableCvoid engine_context, 
 		}
 		if (selection_vector.ptr) {
 			snapshot.metadata.back()->selection_vector = selection_vector;
-			// true keeps a row, false deletes it, and rows past the end of the vector are kept
-			for (idx_t i = 0; i < selection_vector.len; i++) {
-				snapshot.metadata.back()->deleted_rows += !selection_vector.ptr[i];
-			}
 		}
 	}
 
@@ -1440,12 +1436,12 @@ bool DeltaMultiFileList::TryGetPartitionStats(vector<PartitionStatistics> &resul
 	vector<PartitionStatistics> stats_per_file;
 	stats_per_file.reserve(metadata.size());
 	for (auto &file : metadata) {
-		// The count is not known from the log
-		if (file->cardinality == DConstants::INVALID_INDEX || file->deleted_rows > file->cardinality) {
+		// Without a row count, or with a deletion vector longer than the file, the log does not give the count
+		if (file->cardinality == DConstants::INVALID_INDEX || file->selection_vector.len > file->cardinality) {
 			return false;
 		}
 		PartitionStatistics stats;
-		stats.count = file->cardinality - file->deleted_rows;
+		stats.count = file->cardinality - file->DeletedRowCount();
 		stats.count_type = CountType::COUNT_EXACT;
 		stats_per_file.push_back(std::move(stats));
 	}

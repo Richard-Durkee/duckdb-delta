@@ -89,3 +89,26 @@ query II
 EXPLAIN SELECT count(*) FROM delta_scan('data/inlined/count_star_no_row_count/delta_lake');
 ----
 physical_plan	<REGEX>:.*Delta Scan.*
+
+# Only some files have a row count: the data files are read, and the count includes the file without one
+statement ok
+FROM copy_dir('data/inlined/count_star_no_row_count', '{TEMP_DIR}/main/count_star_some_row_counts');
+
+statement ok
+ATTACH '{TEMP_DIR}/main/count_star_some_row_counts/delta_lake' AS some_counts (TYPE delta);
+
+statement ok
+INSERT INTO some_counts VALUES (10);
+
+statement ok
+DETACH some_counts;
+
+query I
+SELECT count(*) FROM delta_scan('{TEMP_DIR}/main/count_star_some_row_counts/delta_lake');
+----
+11
+
+query II
+EXPLAIN SELECT count(*) FROM delta_scan('{TEMP_DIR}/main/count_star_some_row_counts/delta_lake');
+----
+physical_plan	<REGEX>:.*Delta Scan.*

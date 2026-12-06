@@ -44,10 +44,17 @@ struct DeltaFileMetaData {
 	idx_t file_number = DConstants::INVALID_INDEX;
 	idx_t cardinality = DConstants::INVALID_INDEX;
 	ffi::KernelBoolSlice selection_vector = {nullptr, 0};
-	//! The rows of the file its deletion vector deletes
-	idx_t deleted_rows = 0;
 
 	identifier_map_t<Value> partition_map;
+
+	//! The number of rows the deletion vector deletes: true keeps a row, false deletes it
+	idx_t DeletedRowCount() const {
+		idx_t deleted_rows = 0;
+		for (idx_t i = 0; i < selection_vector.len; i++) {
+			deleted_rows += !selection_vector.ptr[i];
+		}
+		return deleted_rows;
+	}
 
 	unique_ptr<vector<unique_ptr<ParsedExpression>>> transform_expression;
 };
@@ -138,7 +145,7 @@ public:
 	unique_ptr<NodeStatistics> GetCardinality(ClientContext &context) const override;
 	//! One exact row count per file, from the log alone: its stats row count less its deleted rows. Leaves `result`
 	//! empty and returns false when the log cannot answer: a filter was pushed down, a file has no row count, or a
-	//! deletion vector names more rows than the file has.
+	//! deletion vector reaches past the end of its file.
 	bool TryGetPartitionStats(vector<PartitionStatistics> &result) const;
 	DeltaFileMetaData &GetMetaData(idx_t index) const;
 	idx_t GetVersion();
