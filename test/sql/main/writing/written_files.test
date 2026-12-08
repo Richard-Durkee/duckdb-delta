@@ -1,0 +1,145 @@
+# name: test/sql/main/writing/written_files.test
+# description: delta_store_written_files records the data files each INSERT, CREATE TABLE AS or COPY wrote
+# group: [writing]
+
+require parquet
+
+require delta
+
+require notwindows
+
+# Off by default: nothing is recorded
+statement ok
+ATTACH '{TEMP_DIR}/written_files_off' AS off (TYPE delta);
+
+statement ok
+CREATE TABLE off.off AS SELECT range::INTEGER AS i FROM range(3);
+
+statement error
+SELECT count(*) FROM temp.main.delta_written_files;
+----
+does not exist
+
+statement ok
+SET delta_store_written_files = true;
+
+# CREATE TABLE AS
+statement ok
+ATTACH '{TEMP_DIR}/written_files_t' AS t (TYPE delta);
+
+statement ok
+CREATE TABLE t.t AS SELECT range::INTEGER AS i FROM range(10);
+
+# A new table is recorded by its path, an existing one by its name
+query III
+SELECT "table" LIKE '%written_files_t', record_count, file_size_in_bytes > 0 FROM temp.main.delta_written_files;
+----
+true	10	true
+
+# The recorded path is a data file of the table
+query I
+SELECT count(*) FROM temp.main.delta_written_files WHERE file_path LIKE '%written_files_t%.parquet';
+----
+1
+
+# INSERT adds the files of its own query only
+statement ok
+INSERT INTO t.t SELECT range::INTEGER FROM range(5);
+
+query II
+SELECT record_count, count(DISTINCT query_id) OVER () FROM temp.main.delta_written_files ORDER BY record_count;
+----
+5	2
+10	2
+
+query I
+SELECT count(*) FROM temp.main.delta_written_files WHERE "table" = 't' AND record_count = 5;
+----
+1
+
+# A failing write adds nothing
+statement error
+INSERT INTO t.t SELECT CASE WHEN range = 5 THEN error('boom') ELSE range::INTEGER END FROM range(10);
+----
+boom
+
+query I
+SELECT count(*) FROM temp.main.delta_written_files;
+----
+2
+
+# Turned off again, nothing more is recorded
+statement ok
+SET delta_store_written_files = false;
+
+statement ok
+INSERT INTO t.t SELECT range::INTEGER FROM range(7);
+
+query I
+SELECT count(*) FROM temp.main.delta_written_files;
+----
+2
+
+query I
+SELECT count(*) FROM t.t;
+----
+22
+
+# An INSERT that writes no rows adds nothing
+statement ok
+SET delta_store_written_files = true;
+
+statement ok
+INSERT INTO t.t SELECT range::INTEGER FROM range(0);
+
+query I
+SELECT count(*) FROM temp.main.delta_written_files;
+----
+2
+
+# One row per file of a partitioned INSERT
+statement ok
+ATTACH '{TEMP_DIR}/written_files_p' AS p (TYPE delta);
+
+statement ok
+CREATE TABLE p.p (id INTEGER, part VARCHAR) PARTITIONED BY (part);
+
+statement ok
+INSERT INTO p.p SELECT range::INTEGER, 'part' || (range % 3) FROM range(9);
+
+query II
+SELECT count(*), sum(record_count) FROM temp.main.delta_written_files WHERE "table" = 'p';
+----
+3	9
+
+# A rolled back transaction leaves no rows, and each statement has its own query_id
+statement ok
+BEGIN;
+
+statement ok
+INSERT INTO t.t SELECT 1;
+
+statement ok
+INSERT INTO t.t SELECT 2;
+
+query I
+SELECT count(DISTINCT query_id) FROM temp.main.delta_written_files WHERE "table" = 't' AND record_count = 1;
+----
+2
+
+statement ok
+ROLLBACK;
+
+query I
+SELECT count(*) FROM temp.main.delta_written_files WHERE "table" = 't';
+----
+1
+
+# COPY TO a new Delta table is recorded by its path
+statement ok
+COPY (SELECT range::INTEGER AS i FROM range(4)) TO '{TEMP_DIR}/written_files_copy' (FORMAT delta);
+
+query II
+SELECT record_count, file_path LIKE '%written_files_copy%.parquet' FROM temp.main.delta_written_files WHERE "table" LIKE '%written_files_copy';
+----
+4	true

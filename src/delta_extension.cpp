@@ -1,4 +1,5 @@
 #include "delta_extension.hpp"
+#include "storage/delta_written_files.hpp"
 
 #include "delta_utils.hpp"
 #include "delta_functions.hpp"
@@ -157,6 +158,11 @@ static void LoadInternal(ExtensionLoader &loader) {
 	                          "Adds the filtered files to the explain output. Warning: this may impact performance of "
 	                          "delta scan during explain analyze queries.",
 	                          LogicalType::BOOLEAN, Value(true));
+
+	config.AddExtensionOption(DeltaWrittenFiles::SETTING,
+	                          "Add the data files each INSERT, CREATE TABLE AS or COPY into a Delta table wrote to the "
+	                          "temporary table delta_written_files",
+	                          LogicalType::BOOLEAN, Value(false));
 
 	config.AddExtensionOption("delta_column_mapping_policy",
 	                          "How to read a data file of a column-mapped table that does not conform to the Delta "

@@ -117,6 +117,15 @@ regular parquet scanning logic:
 - reading Delta intervals (see [Intervals](#intervals)); writing them is not supported yet
 - Cloud storage (AWS, Azure, GCP) support with secrets
 
+## Written files
+
+With `SET delta_store_written_files = true`, each `INSERT`, `CREATE TABLE AS` and `COPY ... TO (FORMAT delta)` adds
+one row per data file it wrote to the temporary table `temp.main.delta_written_files`. Its columns are `query_id`,
+`table`, `file_path`, `record_count` and `file_size_in_bytes`. `table` is the table's name for an `INSERT` and its path
+for a `CREATE TABLE AS` or `COPY`. The setting is off by default, the table is created on the first write and lives as
+long as the connection, and a statement that writes no files adds no rows. For an `INSERT` the Delta commit happens
+when the transaction commits, so if that commit fails the rows of the statement can remain.
+
 ## Intervals
 
 Spark has two interval types, `interval year to month` (a number of months) and `interval day to

@@ -37,7 +37,8 @@ set(EXTENSION_SOURCES
     src/storage/delta_schema_entry.cpp
     src/storage/delta_table_entry.cpp
     src/storage/delta_transaction.cpp
-    src/storage/delta_transaction_manager.cpp)
+    src/storage/delta_transaction_manager.cpp
+    src/storage/delta_written_files.cpp)
 
 # Custom config TODO: figure out if we really need this?
 if(APPLE)

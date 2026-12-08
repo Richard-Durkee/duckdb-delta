@@ -28,6 +28,7 @@
 #include "duckdb/function/scalar/string_common.hpp"
 #include "functions/delta_scan/delta_multi_file_list.hpp"
 #include "storage/delta_create_table.hpp"
+#include "storage/delta_written_files.hpp"
 #include "duckdb/common/types/uuid.hpp"
 #include "duckdb/common/unordered_set.hpp"
 #include "duckdb/main/client_context_state.hpp"
@@ -675,12 +676,18 @@ SinkFinalizeType DeltaInsert::Finalize(Pipeline &pipeline, Event &event, ClientC
 			commit_error.Throw();
 		}
 		state.committed = true;
+		if (DeltaWrittenFiles::IsEnabled(context)) {
+			DeltaWrittenFiles::Append(context, global_state.table_name, global_state.written_files);
+		}
 		return SinkFinalizeType::READY;
 	}
 
 	auto &transaction = DeltaTransaction::Get(context, table->catalog);
 	vector<string> filenames;
 	transaction.Append(context, global_state.written_files);
+	if (DeltaWrittenFiles::IsEnabled(context)) {
+		DeltaWrittenFiles::Append(context, global_state.table_name, global_state.written_files);
+	}
 
 	return SinkFinalizeType::READY;
 }
